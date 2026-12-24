@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Town Story Maker</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { --sky: #d3e8f3; --ink: #1f2d38; --wood: #6d4527; --board: #f3d9a0; --roof: #bd3829; --road: #54575f; --lane: #f4d35a; --grass: #3f7d32; --paper: #f8fbfc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--sky); color: var(--ink); font: 17px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 32px 16px 0; }
+  .roof { width: min(560px, 100%); height: 52px; background: var(--roof); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .sign { width: min(540px, calc(100% - 12px)); background: var(--board); border: 12px solid var(--wood); border-radius: 6px; padding: 26px clamp(16px, 5vw, 34px) 30px; }
+  h1 { margin: 0; font-size: clamp(28px, 7.4vw, 42px); font-weight: 900; line-height: 1.1; letter-spacing: -.01em; }
+  .sign > p { margin: 8px 0 20px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; font: 600 clamp(17px, 5vw, 23px)/1.2 Consolas, ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; padding: 13px 14px; color: var(--ink); background: #fff; border: 2px solid var(--wood); border-radius: 5px; }
+  input::placeholder { color: #8b8478; }
+  button { margin-top: 12px; width: 100%; font: 700 18px/1 "Segoe UI", system-ui, sans-serif; color: #fff; background: var(--roof); border: 0; border-radius: 5px; padding: 16px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #a22d20; }
+  button:disabled { background: #8f7a68; cursor: default; }
+  :focus-visible { outline: 3px solid #1f629c; outline-offset: 2px; }
+  #say { min-height: 1.5em; margin: 14px 0 0; font-weight: 600; }
+  #say.bad { color: #9c2418; } #say.good { color: #2c6121; }
+  .posts { width: min(420px, 74%); height: 58px; display: flex; justify-content: space-between; }
+  .posts i { width: 20px; background: var(--wood); }
+  .road { background: var(--road); padding: 26px 0; }
+  .lane { display: flex; justify-content: space-around; max-width: 900px; margin: 0 auto; }
+  .lane i { width: 4.4%; height: 7px; border-radius: 1px; background: #7b7e86; transition: background .3s; }
+  .lane i.on { background: var(--lane); }
+  .help { background: var(--paper); padding: 30px 20px 40px; }
+  .help div { max-width: 540px; margin: 0 auto; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  .help ol { margin: 0 0 16px; padding-left: 1.3em; } .help p { margin: 0 0 10px; } .help small { color: #55666f; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .lane i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="roof"></div>
+  <form class="sign" id="form">
+    <h1>Town Story Maker</h1>
+    <p>In this town, you need a code to get in.</p>
+    <label for="code">Your download code</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" maxlength="40" required>
+    <button id="go">Download for Windows</button>
+    <p id="say" role="status" aria-live="polite"></p>
+  </form>
+  <div class="posts"><i></i><i></i></div>
+</main>
+<div class="road"><div class="lane" id="lane" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
+<section class="help"><div>
+  <h2>After the download</h2>
+  <ol>
+    <li>Open "TownStoryMaker-Setup.exe".</li>
+    <li>If Windows says "Windows protected your PC", choose "More info", then "Run anyway". This appears because the installer is not signed.</li>
+    <li>Choose "Install".</li>
+  </ol>
+  <p>You need Windows 10 or 11 and about 1.5 GB of free space.<br>Everything the app needs comes with it. To let Claude write your stories, you also need a Claude account. The installer can get Claude Code for you.</p>
+  <small>Not connected to Roblox or inthistown.io.</small>
+</div></section>
+<script>
+const $ = id => document.getElementById(id), text = new TextEncoder();
+const LIST = { user: location.hostname.split('.')[0], repo: location.pathname.split('/')[1] };
+for (let i = 0; i < 16; i++) $('lane').append(document.createElement('i'));
+const say = (t, c = '') => { $('say').textContent = t; $('say').className = c; };
+const road = f => { [...$('lane').children].forEach((e, i) => e.classList.toggle('on', f >= (i + .5) / 16)); $('lane').setAttribute('aria-valuenow', Math.round(f * 100)); };
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16));
+const plain = s => s.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
+
+async function stretch(code) {
+  const k = await crypto.subtle.importKey('raw', text.encode(plain(code)), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('town-story-maker download code 1'), iterations: 300000 }, k, 512);
+  return [hex(b.slice(0, 32)), b.slice(32)];
+}
+async function open(key, data, tag) {
+  const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12), additionalData: text.encode(tag) }, k, data.slice(12));
+}
+/** The list of codes. GitHub itself has the newest one; the second address is for when it is busy. */
+async function codes() {
+  const { user, repo } = LIST;
+  const from = location.hostname.endsWith('.github.io')
+    ? [[`https://api.github.com/repos/${user}/${repo}/contents/codes.json?ref=codes`, { Accept: 'application/vnd.github.raw+json' }], [`https://raw.githubusercontent.com/${user}/${repo}/codes/codes.json`, {}]]
+    : [['codes.json', {}]];
+  for (const [url, headers] of from) { try { const r = await fetch(url, { headers, cache: 'no-store' }); if (r.ok) return (await r.json()).codes; } catch {} }
+  throw new Error('The codes could not be checked. Check your internet connection, then try again.');
+}
+async function part(i, m) {
+  for (let t = 0; ; t++) {
+    try { const r = await fetch(`files/part-${String(i).padStart(3, '0')}.bin?v=${m.version}`); if (r.ok) return await r.arrayBuffer(); } catch {}
+    if (t == 3) throw new Error('The download stopped. Check your internet connection, then try again.');
+    await new Promise(r => setTimeout(r, 1500 * (t + 1)));
+  }
+}
+/** Gives back the installer, or throws a message for the person. */
+async function unlock(code, step) {
+  if (plain(code).length != 16) throw new Error('A code has 16 letters and numbers. Check that you have all of it.');
+  const [place, k] = await stretch(code), found = (await codes())[place];
+  if (!found) throw new Error('This code does not work. Check it, or ask for a new one.');
+  const key = await open(k, unhex(found).buffer, 'key');
+  const r = await fetch('files/manifest.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error('The installer is being updated. Try again in a few minutes.');
+  const m = await r.json(), parts = [];
+  for (let i = 0; i < m.parts; i++) {
+    step(i / m.parts, m);
+    let p;
+    try { p = await open(key, await part(i, m), `${m.version} ${i}/${m.parts}`); } catch (e) { throw e.name == 'OperationError' ? new Error('The installer is being updated. Try again in a few minutes.') : e; }
+    parts.push(new Blob([p]));
+  }
+  step(1, m);
+  return new File(parts, m.name, { type: 'application/octet-stream' });
+}
+let busy = false;
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = $('go').disabled = true;
+  say('Checking your code'); road(0);
+  try {
+    const f = await unlock($('code').value, (d, m) => { road(d); say(`Downloading: ${Math.round(d * 100)}% of ${Math.round(m.size / 1e6)} MB. Keep this page open.`); });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 600000);
+    say(`Done. "${f.name}" is in your downloads.`, 'good');
+  } catch (x) { road(0); say(x.message, 'bad'); }
+  busy = $('go').disabled = false;
+});
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+</script>
+</body>
+</html>
